@@ -1,0 +1,228 @@
+{
+  "entities": {
+    "PatientReview": {
+      "title": "PatientReview",
+      "description": "Community patient or student review rating a Bangladeshi doctor, hospital, or medical college.",
+      "type": "object",
+      "properties": {
+        "targetType": {
+          "type": "string",
+          "enum": ["doctor", "hospital", "college"],
+          "description": "Category of the reviewed entity."
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Canonical identifier matching the bundled directory entry."
+        },
+        "targetName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Display name of the doctor, hospital, or college."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the review author."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Public display name shown alongside the review (no email/PII)."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Overall star rating from 1 to 5."
+        },
+        "waitTimeRating": {
+          "type": "number",
+          "description": "Wait time / queue management rating from 1 to 5."
+        },
+        "communicationRating": {
+          "type": "number",
+          "description": "Doctor/staff communication rating from 1 to 5."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Short editorial headline summarizing the experience."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1500,
+          "description": "Detailed patient or student review text."
+        },
+        "visitDate": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "description": "Month and year of the visit (YYYY-MM)."
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Clinical department or faculty visited."
+        },
+        "visitType": {
+          "type": "string",
+          "enum": ["OPD", "Emergency", "Inpatient", "Chamber", "Diagnostic", "Academic"],
+          "description": "Setting of the visit."
+        },
+        "helpfulCount": {
+          "type": "number",
+          "description": "Total number of helpful votes, atomically maintained with review_likes."
+        },
+        "verifiedPatient": {
+          "type": "boolean",
+          "description": "System-managed verification flag; always false on client create."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "targetType",
+        "targetId",
+        "targetName",
+        "authorId",
+        "authorName",
+        "rating",
+        "waitTimeRating",
+        "communicationRating",
+        "title",
+        "comment",
+        "visitDate",
+        "department",
+        "visitType",
+        "helpfulCount",
+        "verifiedPatient",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReviewLike": {
+      "title": "ReviewLike",
+      "description": "Deterministic record preventing duplicate helpful votes on a review.",
+      "type": "object",
+      "properties": {
+        "reviewId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["reviewId", "userId", "createdAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "User-saved doctor, hospital, medical college, or archival milestone.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["doctor", "hospital", "college", "archive"]
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "itemType", "itemId", "itemTitle", "createdAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Isolated private user profile data (PII protected strictly by owner UID).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "division": {
+          "type": "string",
+          "enum": ["Dhaka", "Chattogram", "Rajshahi", "Khulna", "Sylhet", "Barishal", "Rangpur", "Mymensingh"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "displayName", "email", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/PatientReview" },
+      "description": "Publicly readable community patient and student reviews for doctors, hospitals, and medical colleges."
+    },
+    "/review_likes/{likeId}": {
+      "schema": { "$ref": "#/entities/ReviewLike" },
+      "description": "Deterministic helpful vote records keyed as {reviewId}_{userId}, atomically synced with reviews.helpfulCount."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Private saved records scoped strictly to the owning user."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Strictly owner-only private PII profile documents."
+    }
+  }
+}

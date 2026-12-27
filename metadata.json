@@ -1,0 +1,6 @@
+{
+  "name": "Chikitsha — Bangladesh Medical History & Rankings",
+  "description": "Searchable medical history archive, hospital and medical college rankings, specialist doctor ratings, and patient reviews grounded in real-life Bangladesh healthcare.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

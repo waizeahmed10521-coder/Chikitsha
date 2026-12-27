@@ -1,0 +1,236 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable Hardened Helpers
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidRating(val) {
+      return val is number && val >= 1 && val <= 5;
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // ------------------------------------------------------------------
+    function isValidPatientReview(data) {
+      return data.targetType is string
+        && data.targetType in ['doctor', 'hospital', 'college']
+        && data.targetId is string && data.targetId.size() >= 2 && data.targetId.size() <= 80 && data.targetId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.targetName is string && data.targetName.size() >= 2 && data.targetName.size() <= 140
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 && data.authorId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+        && isValidRating(data.rating)
+        && isValidRating(data.waitTimeRating)
+        && isValidRating(data.communicationRating)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.comment is string && data.comment.size() >= 10 && data.comment.size() <= 1500
+        && data.visitDate is string && data.visitDate.size() == 7 && data.visitDate.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 80
+        && data.visitType is string && data.visitType in ['OPD', 'Emergency', 'Inpatient', 'Chamber', 'Diagnostic', 'Academic']
+        && data.helpfulCount is number && data.helpfulCount >= 0 && data.helpfulCount <= 100000
+        && data.verifiedPatient is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReviewCreate(data) {
+      return isValidPatientReview(data)
+        && data.keys().hasAll([
+          'targetType', 'targetId', 'targetName', 'authorId', 'authorName',
+          'rating', 'waitTimeRating', 'communicationRating', 'title', 'comment',
+          'visitDate', 'department', 'visitType', 'helpfulCount', 'verifiedPatient',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'targetType', 'targetId', 'targetName', 'authorId', 'authorName',
+          'rating', 'waitTimeRating', 'communicationRating', 'title', 'comment',
+          'visitDate', 'department', 'visitType', 'helpfulCount', 'verifiedPatient',
+          'createdAt', 'updatedAt'
+        ])
+        && data.authorId == request.auth.uid
+        && data.helpfulCount == 0
+        && data.verifiedPatient == false
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidReviewLike(data, likeId) {
+      return data.keys().hasAll(['reviewId', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['reviewId', 'userId', 'createdAt'])
+        && isValidId(data.reviewId)
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && likeId == data.reviewId + '_' + request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidBookmark(data, userId) {
+      return data.keys().hasAll(['userId', 'itemType', 'itemId', 'itemTitle', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'itemType', 'itemId', 'itemTitle', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.itemType is string && data.itemType in ['doctor', 'hospital', 'college', 'archive']
+        && data.itemId is string && data.itemId.size() >= 2 && data.itemId.size() <= 80 && data.itemId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.itemTitle is string && data.itemTitle.size() >= 2 && data.itemTitle.size() <= 140
+        && data.createdAt == request.time;
+    }
+
+    function isValidUserPrivateProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'email', 'division', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('division' in data) || (data.division is string && data.division in ['Dhaka', 'Chattogram', 'Rajshahi', 'Khulna', 'Sylhet', 'Barishal', 'Rangpur', 'Mymensingh']))
+        && data.updatedAt == request.time;
+    }
+
+    // ------------------------------------------------------------------
+    // /reviews/{reviewId} — Public non-PII patient & student reviews
+    // ------------------------------------------------------------------
+    match /reviews/{reviewId} {
+      // Publicly readable catalog feedback (contains zero emails, phones, or addresses)
+      allow get: if isValidId(reviewId);
+      allow list: if resource.data.targetType in ['doctor', 'hospital', 'college'];
+
+      allow create: if isVerifiedUser()
+        && isValidId(reviewId)
+        && isValidReviewCreate(incoming());
+
+      allow update: if isVerifiedUser()
+        && isValidId(reviewId)
+        && isValidPatientReview(incoming())
+        && (
+          // Action 1: Author edits own review content
+          (
+            existing().authorId == request.auth.uid
+            && incoming().authorId == existing().authorId
+            && incoming().targetType == existing().targetType
+            && incoming().targetId == existing().targetId
+            && incoming().targetName == existing().targetName
+            && incoming().helpfulCount == existing().helpfulCount
+            && incoming().verifiedPatient == existing().verifiedPatient
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'rating', 'waitTimeRating', 'communicationRating',
+              'title', 'comment', 'visitDate', 'department', 'visitType', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Atomic helpful upvote paired with creating /review_likes/{reviewId}_{uid}
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['helpfulCount'])
+            && incoming().helpfulCount == existing().helpfulCount + 1
+            && !exists(/databases/$(database)/documents/review_likes/$(reviewId + '_' + request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/review_likes/$(reviewId + '_' + request.auth.uid))
+          )
+          ||
+          // Action 3: Atomic helpful un-vote paired with deleting /review_likes/{reviewId}_{uid}
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['helpfulCount'])
+            && incoming().helpfulCount == existing().helpfulCount - 1
+            && exists(/databases/$(database)/documents/review_likes/$(reviewId + '_' + request.auth.uid))
+            && !existsAfter(/databases/$(database)/documents/review_likes/$(reviewId + '_' + request.auth.uid))
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(reviewId)
+        && existing().authorId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // /review_likes/{likeId} — Deterministic helpful votes
+    // ------------------------------------------------------------------
+    match /review_likes/{likeId} {
+      allow get: if isSignedIn() && isValidId(likeId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(likeId)
+        && isValidReviewLike(incoming(), likeId)
+        && exists(/databases/$(database)/documents/reviews/$(incoming().reviewId))
+        && getAfter(/databases/$(database)/documents/reviews/$(incoming().reviewId)).data.helpfulCount
+          == get(/databases/$(database)/documents/reviews/$(incoming().reviewId)).data.helpfulCount + 1;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(likeId)
+        && existing().userId == request.auth.uid
+        && (!exists(/databases/$(database)/documents/reviews/$(existing().reviewId))
+          || getAfter(/databases/$(database)/documents/reviews/$(existing().reviewId)).data.helpfulCount
+            == get(/databases/$(database)/documents/reviews/$(existing().reviewId)).data.helpfulCount - 1);
+    }
+
+    // ------------------------------------------------------------------
+    // /users/{userId}/bookmarks/{bookmarkId} — Private saved items
+    // ------------------------------------------------------------------
+    match /users/{userId}/bookmarks/{bookmarkId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(bookmarkId);
+      allow list: if isOwner(userId) && resource.data.userId == userId;
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(bookmarkId)
+        && isValidBookmark(incoming(), userId);
+
+      allow delete: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(bookmarkId);
+    }
+
+    // ------------------------------------------------------------------
+    // /users/{userId}/private/{docId} — Strictly isolated PII profile
+    // ------------------------------------------------------------------
+    match /users/{userId}/private/{docId} {
+      allow get: if isOwner(userId) && isValidId(userId) && docId == 'profile';
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && docId == 'profile'
+        && isValidUserPrivateProfile(incoming(), userId);
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && docId == 'profile'
+        && isValidUserPrivateProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'division', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId) && docId == 'profile';
+    }
+  }
+}
